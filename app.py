@@ -7,6 +7,7 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import streamlit.components.v1 as components
+import plan_2027
 
 # 대시보드 페이지 설정
 st.set_page_config(page_title="송도캠퍼스 팀별 경비예산 분석", layout="wide")
@@ -45,6 +46,15 @@ try:
         st.markdown("<h1 style='text-align: center; font-size: 32px; margin-top: 5px; font-weight: bold;'>동아ST</h1>", unsafe_allow_html=True)
         st.markdown("---")
 
+        # ★★★ [메뉴 선택: 2026 예실분석 / 2027 예산 편성 증감] ★★★
+        app_menu = st.radio("📂 메뉴", ["📊 2026 예실분석", "📋 2027 예산 편성 증감"])
+        st.markdown("---")
+
+    if app_menu == "📋 2027 예산 편성 증감":
+        plan_2027.render(os.listdir('.'))
+        st.stop()
+
+    with st.sidebar:
         # ★★★ [조직 그룹 조회 필터] ★★★
         st.markdown("### 🏢 조회 조직 선택")
         org_group = st.radio(
@@ -79,7 +89,8 @@ try:
 
     # 1. 파일 자동 탐색 로직
     forecast_keywords = ["평균", "예상", "추정"]
-    budget_file = next((f for f in all_files if "예산" in f and f.endswith(('.xlsx', '.csv'))), None)
+    plan_file = plan_2027.find_plan_file(all_files)  # 2027 편성 파일은 예실분석에서 제외
+    budget_file = next((f for f in all_files if "예산" in f and f != plan_file and f.endswith(('.xlsx', '.csv'))), None)
     forecast_file = next((f for f in all_files if any(k in f for k in forecast_keywords) and f.endswith(('.xlsx', '.csv'))), None)
     # ★ 실적 파일: 파일명에 '집행' 또는 '마감'이 들어간 파일 (예: 경비마감 (10월).xlsx)
     actual_file = next((f for f in all_files
