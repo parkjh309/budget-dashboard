@@ -7,6 +7,7 @@
 import io
 import os
 import re
+import unicodedata
 
 import pandas as pd
 import plotly.express as px
@@ -29,7 +30,10 @@ UP_COLOR, DOWN_COLOR = "#dc2626", "#2563eb"  # 증가 빨강 / 감소 파랑 (�
 
 
 def find_plan_file(files):
-    return next((f for f in files if all(k in f for k in PLAN_KEYWORDS) and f.endswith(".xlsx")), None)
+    # Mac에서 올린 파일명은 한글 자모가 분리된(NFD) 형태라 NFC로 맞춰서 비교
+    def nfc(f):
+        return unicodedata.normalize("NFC", f)
+    return next((f for f in files if all(k in nfc(f) for k in PLAN_KEYWORDS) and f.endswith(".xlsx")), None)
 
 
 def _num(v):
@@ -213,7 +217,7 @@ def render(files):
     st.markdown(
         f"<div style='display:inline-block; background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe;"
         f" padding:6px 14px; border-radius:20px; font-size:15px; font-weight:bold; margin-bottom:5px;'>"
-        f"📁 {plan_file} · 감가상각비 제외 · 단위: {unit_name}</div>",
+        f"📁 {unicodedata.normalize('NFC', plan_file)} · 감가상각비 제외 · 단위: {unit_name}</div>",
         unsafe_allow_html=True,
     )
     st.caption("전년 대비 증감 = '27 최종 − '26 운영계획 · 요청 대비 조정 = '27 최종 − '27 요청 · △는 감소")
