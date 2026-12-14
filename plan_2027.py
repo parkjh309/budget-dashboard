@@ -5,6 +5,7 @@
 금액은 앞쪽 '정리' 시트가 아니라 팀별 로우데이터 시트에서 읽으며,
 감가상각비를 포함한다(사이드바에서 제외 가능).
 """
+import html
 import io
 import os
 import re
@@ -35,6 +36,38 @@ def find_plan_file(files):
     def nfc(f):
         return unicodedata.normalize("NFC", f)
     return next((f for f in files if all(k in nfc(f) for k in PLAN_KEYWORDS) and f.endswith(".xlsx")), None)
+
+
+# 주요 항목(분기별) 파일: 파일명에 '주요'와 ('비목' 또는 '항목')이 들어간 엑셀
+MAJOR_SHEET = "주요항목"
+QUARTERS = ["1분기", "2분기", "3분기", "4분기"]
+
+
+def find_major_file(files):
+    def nfc(f):
+        return unicodedata.normalize("NFC", f)
+    return next((f for f in files if "주요" in nfc(f) and ("비목" in nfc(f) or "항목" in nfc(f))
+                 and f.endswith(".xlsx") and not f.startswith("~$")), None)
+
+
+@st.cache_data
+def load_major(path, mtime):
+    """주요항목 시트(1행 머리글: 팀명/비목/항목/1~4분기)를 읽는다. mtime은 캐시 갱신용."""
+    xl = pd.ExcelFile(path)
+    sheet = MAJOR_SHEET if MAJOR_SHEET in xl.sheet_names else xl.sheet_names[0]
+    df = pd.read_excel(path, sheet_name=sheet)
+    df.columns = [str(c).strip() for c in df.columns]
+    need = ["팀명", "비목", "항목"] + QUARTERS
+    if any(c not in df.columns for c in need):
+        return pd.DataFrame()
+    df = df[need].copy()
+    for c in ["팀명", "비목", "항목"]:
+        df[c] = df[c].astype(str).str.strip().replace({"nan": ""})
+    for q in QUARTERS:
+        df[q] = pd.to_numeric(df[q].astype(str).str.replace(",", ""), errors="coerce").fillna(0)
+    df["연간합계"] = df[QUARTERS].sum(axis=1)
+    df = df[(df["팀명"] != "") & (df["항목"] != "") & (df["연간합계"] != 0)].reset_index(drop=True)
+    return df
 
 
 def _num(v):
@@ -195,6 +228,47 @@ def _excel_bytes(df, teams):
     return buf.getvalue()
 
 
+def _render_major(files, team, unit, unit_name):
+    """팀별 상세 아래: 2027 주요 집행 리스트를 비목별 번호 목록으로 나열."""
+    st.markdown("---")
+    st.markdown(f"### 📌 {team} 2027 주요 집행 리스트")
+    major_file = find_major_file(files)
+    if not major_file:
+        st.info("파일명에 '주요'와 '비목'(또는 '항목')이 들어간 엑셀을 깃허브에 올리면 여기에 표시됩니다.")
+        return
+    mj = load_major(major_file, os.path.getmtime(major_file))
+    if mj.empty:
+        st.warning("주요항목 시트의 머리글(팀명/비목/항목/1분기~4분기)을 확인해주세요.")
+        return
+    t = mj[mj["팀명"] == team]
+    if t.empty:
+        st.info(f"{team}은(는) 입력된 주요 항목이 없습니다.")
+        return
+
+    def amt(v):
+        return f"{v / unit:,.0f}{unit_name}"
+
+    st.markdown(f"{team}의 2027년 주요 집행 리스트는 아래와 같습니다. "
+                f"(총 {len(t)}건, 연간 {amt(t['연간합계'].sum())})")
+
+    order = t.groupby("비목", sort=False)["연간합계"].sum().sort_values(ascending=False)
+    html_parts = []
+    for cat, cat_total in order.items():
+        items = t[t["비목"] == cat].sort_values("연간합계", ascending=False)
+        lis = []
+        for _, r in items.iterrows():
+            qs = " · ".join(f"{q[0]}Q {r[q] / unit:,.0f}" for q in QUARTERS if round(r[q]))
+            lis.append(
+                f"<li style='margin-bottom:4px;'><b>{html.escape(r['항목'])}</b> — {amt(r['연간합계'])}"
+                f" <span style='color:#64748b; font-size:13px;'>({qs})</span></li>")
+        html_parts.append(
+            f"<div style='margin:14px 0 4px; font-size:17px; font-weight:700;'>■ {html.escape(cat)}"
+            f" <span style='font-size:14px; font-weight:400; color:#64748b;'>{len(items)}건 · {amt(cat_total)}</span></div>"
+            f"<ol style='margin-top:2px; line-height:1.7;'>{''.join(lis)}</ol>")
+    st.markdown("".join(html_parts), unsafe_allow_html=True)
+    st.caption(f"📁 {unicodedata.normalize('NFC', major_file)} · 비목·항목 모두 금액 큰 순 · 괄호는 분기별 금액({unit_name})")
+
+
 def render(files):
     st.title("📋 2027년 송도캠퍼스 제조경비 예산 편성 증감")
 
@@ -284,3 +358,5 @@ def render(files):
         else:
             t_item = t_item.sort_values("전년대비", key=abs, ascending=False)
             _show(_table(t_item, "항목", unit))
+
+    _render_major(files, team, unit, unit_name)
