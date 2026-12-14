@@ -229,7 +229,7 @@ def _excel_bytes(df, teams):
 
 
 def _render_major(files, team, unit, unit_name):
-    """팀별 상세 아래: 2027 주요 집행 리스트를 비목별 번호 목록으로 나열."""
+    """팀별 상세 아래: 2027 주요 집행 리스트를 비목별 소계가 있는 표로 보여준다."""
     st.markdown("---")
     st.markdown(f"### 📌 {team} 2027 주요 집행 리스트")
     major_file = find_major_file(files)
@@ -252,21 +252,43 @@ def _render_major(files, team, unit, unit_name):
                 f"(총 {len(t)}건, 연간 {amt(t['연간합계'].sum())})")
 
     order = t.groupby("비목", sort=False)["연간합계"].sum().sort_values(ascending=False)
-    html_parts = []
-    for cat, cat_total in order.items():
+
+    def cell(v, bold=False):
+        txt = f"{v / unit:,.0f}" if round(v) else ""
+        w = "font-weight:700;" if bold else ""
+        return f"<td style='text-align:right; padding:7px 10px; {w}'>{txt}</td>"
+
+    th = "padding:8px 10px; background:#1e293b; color:#fff; font-weight:700; white-space:nowrap;"
+    head = (f"<tr><th style='{th} text-align:center; width:44px;'>No</th>"
+            f"<th style='{th} text-align:left;'>항목</th>"
+            + "".join(f"<th style='{th} text-align:right; width:92px;'>{q}</th>" for q in QUARTERS)
+            + f"<th style='{th} text-align:right; width:104px;'>연간합계</th></tr>")
+    rows = []
+    for cat, _ in order.items():
         items = t[t["비목"] == cat].sort_values("연간합계", ascending=False)
-        lis = []
-        for _, r in items.iterrows():
-            qs = " · ".join(f"{q[0]}Q {r[q] / unit:,.0f}" for q in QUARTERS if round(r[q]))
-            lis.append(
-                f"<li style='margin-bottom:4px;'><b>{html.escape(r['항목'])}</b> — {amt(r['연간합계'])}"
-                f" <span style='color:#64748b; font-size:13px;'>({qs})</span></li>")
-        html_parts.append(
-            f"<div style='margin:14px 0 4px; font-size:17px; font-weight:700;'>■ {html.escape(cat)}"
-            f" <span style='font-size:14px; font-weight:400; color:#64748b;'>{len(items)}건 · {amt(cat_total)}</span></div>"
-            f"<ol style='margin-top:2px; line-height:1.7;'>{''.join(lis)}</ol>")
-    st.markdown("".join(html_parts), unsafe_allow_html=True)
-    st.caption(f"📁 {unicodedata.normalize('NFC', major_file)} · 비목·항목 모두 금액 큰 순 · 괄호는 분기별 금액({unit_name})")
+        sub = items[QUARTERS + ["연간합계"]].sum()
+        rows.append(
+            "<tr style='background:#fff7ed; border-top:2px solid #fdba74;'>"
+            f"<td colspan='2' style='padding:7px 10px; font-weight:700; color:#c2410c;'>■ {html.escape(cat)}"
+            f" <span style='font-weight:400; color:#9a3412; font-size:13px;'>({len(items)}건)</span></td>"
+            + "".join(cell(sub[c], True) for c in QUARTERS + ["연간합계"]) + "</tr>")
+        for i, (_, r) in enumerate(items.iterrows(), 1):
+            bg = "#ffffff" if i % 2 else "#f8fafc"
+            rows.append(
+                f"<tr style='background:{bg}; border-top:1px solid #e2e8f0;'>"
+                f"<td style='text-align:center; padding:7px 10px; color:#94a3b8;'>{i}</td>"
+                f"<td style='padding:7px 10px;'>{html.escape(r['항목'])}</td>"
+                + "".join(cell(r[c]) for c in QUARTERS) + cell(r["연간합계"], True) + "</tr>")
+    tot = t[QUARTERS + ["연간합계"]].sum()
+    rows.append(
+        "<tr style='background:#e2e8f0; border-top:2px solid #64748b;'>"
+        "<td colspan='2' style='padding:8px 10px; font-weight:800;'>합계</td>"
+        + "".join(cell(tot[c], True) for c in QUARTERS + ["연간합계"]) + "</tr>")
+    table = ("<div style='overflow-x:auto; border:1px solid #e2e8f0; border-radius:10px;'>"
+             "<table style='width:100%; border-collapse:collapse; font-size:14px;'>"
+             f"<thead>{head}</thead><tbody>{''.join(rows)}</tbody></table></div>")
+    st.markdown(table, unsafe_allow_html=True)
+    st.caption(f"📁 {unicodedata.normalize('NFC', major_file)} · 단위: {unit_name} · 비목·항목 모두 금액 큰 순 · 빈 칸은 해당 분기 집행 없음")
 
 
 def render(files):
