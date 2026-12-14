@@ -2,7 +2,8 @@
 
 '27년 편성 엑셀(정리 시트 + 팀별 시트)을 읽어
 '26 운영계획 / '27 최초 요청 / '27 최종 편성을 팀별·비목별로 비교한다.
-감가상각비(7.감가상각비)는 제외한다.
+금액은 앞쪽 '정리' 시트가 아니라 팀별 로우데이터 시트에서 읽으며,
+감가상각비를 포함한다(사이드바에서 제외 가능).
 """
 import io
 import os
@@ -76,8 +77,6 @@ def load_plan(path, mtime):
                 if b == 0 and q == 0 and f == 0:
                     continue
                 name = name.replace("(제조)", "")
-            if category == "감가상각비":
-                continue
             rows.append(dict(팀명=team, 구분=level, 비목=category,
                              항목=category if level == "비목" else name,
                              운영계획26=b, 요청27=q, 최종27=f))
@@ -212,12 +211,18 @@ def render(files):
     with st.sidebar:
         st.markdown("### 💱 금액 단위")
         unit_name = st.radio("표시 단위", ["천원", "원"], horizontal=True, label_visibility="collapsed")
+        st.markdown("### 🏭 감가상각비")
+        include_dep = st.toggle("감가상각비 포함", value=True,
+                                help="끄면 앞쪽 '정리' 시트와 같은 기준(감가상각비 제외)으로 봅니다.")
     unit = 1000 if unit_name == "천원" else 1
+    if not include_dep:
+        df = df[df["비목"] != "감가상각비"].reset_index(drop=True)
+    dep_text = "감가상각비 포함" if include_dep else "감가상각비 제외"
 
     st.markdown(
         f"<div style='display:inline-block; background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe;"
         f" padding:6px 14px; border-radius:20px; font-size:15px; font-weight:bold; margin-bottom:5px;'>"
-        f"📁 {unicodedata.normalize('NFC', plan_file)} · 감가상각비 제외 · 단위: {unit_name}</div>",
+        f"📁 {unicodedata.normalize('NFC', plan_file)} · 팀별 로우데이터 기준 · {dep_text} · 단위: {unit_name}</div>",
         unsafe_allow_html=True,
     )
     st.caption("전년 대비 증감 = '27 최종 − '26 운영계획 · 요청 대비 조정 = '27 최종 − '27 요청 · ▲ 증가 / ▼ 감소")
@@ -247,8 +252,8 @@ def render(files):
     fig.update_layout(height=420, yaxis=dict(tickformat=",.0f", title=f"금액 ({unit_name})"), xaxis_title=None, legend_title=None)
     st.plotly_chart(fig, width="stretch")
 
-    st.download_button("📥 증감표 엑셀로 받기 (원 단위)", _excel_bytes(df, teams),
-                       file_name="2027_예산편성_증감표.xlsx",
+    st.download_button(f"📥 증감표 엑셀로 받기 (원 단위, {dep_text})", _excel_bytes(df, teams),
+                       file_name=f"2027_예산편성_증감표_{dep_text.replace(' ', '')}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
     # ---------------- 팀별 상세 ----------------
