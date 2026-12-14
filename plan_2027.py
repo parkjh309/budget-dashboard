@@ -100,7 +100,7 @@ def _fmt_signed(v):
     r = round(v)
     if r == 0:
         return "0"
-    return f"+{r:,.0f}" if r > 0 else f"△{abs(r):,.0f}"
+    return f"▲{r:,.0f}" if r > 0 else f"▼{abs(r):,.0f}"
 
 
 def _fmt_rate(v):
@@ -110,7 +110,7 @@ def _fmt_rate(v):
         return "신규"
     if round(v, 1) == 0:
         return "0.0%"
-    return f"+{v:.1f}%" if v > 0 else f"△{abs(v):.1f}%"
+    return f"▲{v:.1f}%" if v > 0 else f"▼{abs(v):.1f}%"
 
 
 def _delta(base, new):
@@ -124,20 +124,20 @@ def _delta(base, new):
 def _eok(v, signed=False):
     if not signed:
         return f"{v / 1e8:,.2f}억"
-    return ("+" if v >= 0 else "△") + f"{abs(v) / 1e8:,.2f}억"
+    return ("▲" if v > 0 else ("▼" if v < 0 else "")) + f"{abs(v) / 1e8:,.2f}억"
 
 
 def _color(v):
     if isinstance(v, str):
-        if v.startswith("+") or v == "신규":
+        if v.startswith("▲") or v == "신규":
             return f"color: {UP_COLOR}; font-weight: 600"
-        if v.startswith("△"):
+        if v.startswith("▼"):
             return f"color: {DOWN_COLOR}; font-weight: 600"
     return ""
 
 
 def _table(df, label_col, unit):
-    """증감표: 금액은 단위로 나눠 표시, 증감은 +/△ 표기."""
+    """증감표: 금액은 단위로 나눠 표시, 증감은 ▲/▼ 표기."""
     out = pd.DataFrame({label_col: df[label_col]})
     for src, dst in (("운영계획26", "'26 운영계획"), ("요청27", "'27 요청"), ("최종27", "'27 최종")):
         out[dst] = df[src] / unit
@@ -220,7 +220,7 @@ def render(files):
         f"📁 {unicodedata.normalize('NFC', plan_file)} · 감가상각비 제외 · 단위: {unit_name}</div>",
         unsafe_allow_html=True,
     )
-    st.caption("전년 대비 증감 = '27 최종 − '26 운영계획 · 요청 대비 조정 = '27 최종 − '27 요청 · △는 감소")
+    st.caption("전년 대비 증감 = '27 최종 − '26 운영계획 · 요청 대비 조정 = '27 최종 − '27 요청 · ▲ 증가 / ▼ 감소")
     st.markdown("---")
 
     teams = [t for t in SHEET_TO_TEAM.values() if t in df["팀명"].unique()]
